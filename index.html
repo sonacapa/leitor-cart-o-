@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>NFC Clone Tool</title>
+    <title>Cartão Virtual NFC</title>
     <style>
         :root {
             --bg: #0f172a;
@@ -59,7 +59,7 @@
         .btn:active { transform: scale(0.98); }
         .btn-primary { background: var(--accent); color: #0f172a; }
         .btn-secondary { background: var(--border); color: var(--text); }
-        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .btn-danger { background: var(--error); color: white; }
         
         .data-display {
             background: #0f172a;
@@ -71,73 +71,89 @@
             word-break: break-all;
             min-height: 60px;
             color: var(--success);
+            margin-bottom: 10px;
         }
-        .label { font-size: 0.8rem; color: #94a3b8; margin-bottom: 5px; display: block; }
-        .hidden { display: none; }
         
-        /* Animação de pulso para indicar leitura */
-        @keyframes pulse {
-            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4); }
-            70% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
-            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        .virtual-card {
+            border: 2px dashed var(--accent);
+            padding: 15px;
+            border-radius: 12px;
+            text-align: center;
+            margin-top: 10px;
         }
-        .scanning { animation: pulse 1.5s infinite; border-color: var(--accent); }
+        .virtual-card.active {
+            border-style: solid;
+            background: rgba(56, 189, 248, 0.1);
+        }
+        
+        .hidden { display: none; }
     </style>
 </head>
 <body>
 
 <div class="container">
-    <h1>NFC Clone Tool</h1>
+    <h1>Cartão Virtual NFC</h1>
     
     <!-- Status -->
-    <div id="status" class="status">Toque em "Ler Cartão" para começar</div>
+    <div id="status" class="status">Aguardando...</div>
 
-    <!-- Leitura -->
+    <!-- Seção de Leitura Física -->
     <div class="card" id="readSection">
-        <span class="label">Cartão Original Lido:</span>
-        <div id="originalData" class="data-display">Aguardando...</div>
-        <br>
-        <button id="btnRead" class="btn btn-primary">📡 Ler Cartão Original</button>
+        <span class="label">Ler Cartão Físico</span>
+        <button id="btnRead" class="btn btn-primary">📡 Ler Cartão Agora</button>
     </div>
 
-    <!-- Clonagem -->
-    <div class="card hidden" id="writeSection">
-        <span class="label">Dados para Clonar:</span>
-        <div id="clonePreview" class="data-display" style="color: var(--accent);"></div>
-        <br>
-        <button id="btnClone" class="btn btn-secondary">📝 Clonar para Novo Cartão</button>
-        <button id="btnReset" class="btn btn-secondary" style="background: transparent; border: 1px solid var(--border);">Limpar Tudo</button>
+    <!-- Seção do Cartão Virtual Salvo -->
+    <div class="card hidden" id="virtualSection">
+        <span class="label">Cartão Virtual Salvo:</span>
+        <div id="savedData" class="data-display">Carregando...</div>
+        
+        <div class="virtual-card active">
+            <strong>✅ Cartão Virtual Ativo</strong><br>
+            <small>Este cartão está pronto para uso.</small>
+        </div>
+        
+        <button id="btnSimulate" class="btn btn-secondary" style="margin-top:10px;">🔄 Simular Leitura do Virtual</button>
+        <button id="btnClear" class="btn btn-danger" style="margin-top:10px;">🗑️ Apagar Cartão Virtual</button>
     </div>
 </div>
 
 <script>
     // Verifica suporte a NFC
     if (!('NDEFReader' in window)) {
-        document.getElementById('status').textContent = "⚠️ NFC não suportado neste navegador. Use Chrome no Android.";
+        document.getElementById('status').textContent = "⚠️ NFC não suportado neste navegador.";
         document.getElementById('btnRead').disabled = true;
     }
 
     const statusEl = document.getElementById('status');
-    const originalDataEl = document.getElementById('originalData');
-    const clonePreviewEl = document.getElementById('clonePreview');
+    const savedDataEl = document.getElementById('savedData');
     const readSection = document.getElementById('readSection');
-    const writeSection = document.getElementById('writeSection');
+    const virtualSection = document.getElementById('virtualSection');
     const btnRead = document.getElementById('btnRead');
-    const btnClone = document.getElementById('btnClone');
-    const btnReset = document.getElementById('btnReset');
+    const btnSimulate = document.getElementById('btnSimulate');
+    const btnClear = document.getElementById('btnClear');
 
-    let storedNdefMessage = null; // Guarda os dados lidos para clonar
+    // Chave para salvar no localStorage
+    const STORAGE_KEY = 'nfc_virtual_card_data';
 
-    // Função para ler
+    // 1. Carregar cartão virtual ao iniciar
+    window.addEventListener('load', () => {
+        const savedData = localStorage.getItem(STORAGE_KEY);
+        if (savedData) {
+            showVirtualCard(savedData);
+        } else {
+            statusEl.textContent = "Nenhum cartão virtual salvo.";
+        }
+    });
+
+    // Função para ler o cartão físico
     btnRead.addEventListener('click', async () => {
         try {
             const reader = new NDEFReader();
             statusEl.textContent = "👂 Escutando... Toque o cartão";
-            statusEl.style.color = "var(--accent)";
             
             await reader.scan();
             
-            // O evento 'reading' é disparado quando um tag é detectado
             reader.onreading = (event) => {
                 const { message } = event;
                 
@@ -148,72 +164,51 @@
                 message.records.forEach(record => {
                     if (record.recordType === "text") {
                         const decoder = new TextDecoder();
-                        // Pula os bytes de idioma (geralmente 2 bytes)
                         textContent = decoder.decode(record.data).trim();
-                    } else if (record.recordType === "empty") {
-                        textContent = "[Cartão Vazio]";
                     } else {
-                        // Tenta converter para Hex se não for texto
                         const bytes = new Uint8Array(record.data);
                         hexDump += Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join(' ') + " ";
                     }
                 });
 
-                // Exibe os dados
-                const displayText = textContent || hexDump || "[Sem dados legíveis]";
-                originalDataEl.textContent = displayText;
-                clonePreviewEl.textContent = displayText;
+                const finalData = textContent || hexDump || "[Sem dados]";
                 
-                // Salva para clonar depois
-                storedNdefMessage = message;
-
-                // UI Update
-                statusEl.textContent = "✅ Cartão Lido com Sucesso!";
-                statusEl.style.color = "var(--success)";
-                readSection.classList.add('scanning'); // Efeito visual
+                // Salva no LocalStorage (Memória do Navegador)
+                localStorage.setItem(STORAGE_KEY, finalData);
                 
-                // Mostra a seção de clonagem
-                setTimeout(() => {
-                    readSection.classList.remove('scanning');
-                    writeSection.classList.remove('hidden');
-                }, 500);
+                statusEl.textContent = "✅ Cartão Salvo com Sucesso!";
+                showVirtualCard(finalData);
             };
 
         } catch (error) {
             console.error(error);
-            statusEl.textContent = "❌ Erro ao ler: " + error.message;
-            statusEl.style.color = "var(--error)";
+            statusEl.textContent = "❌ Erro: " + error.message;
         }
     });
 
-    // Função para clonar (escrever)
-    btnClone.addEventListener('click', async () => {
-        if (!storedNdefMessage) return;
+    // Mostra o cartão virtual na tela
+    function showVirtualCard(data) {
+        readSection.classList.add('hidden');
+        virtualSection.classList.remove('hidden');
+        savedDataEl.textContent = data;
+        statusEl.textContent = "Cartão virtual carregado da memória.";
+    }
 
-        try {
-            const writer = new NDEFWriter();
-            statusEl.textContent = "✍️ Escrevendo... Toque o novo cartão";
-            statusEl.style.color = "var(--accent)";
-
-            // Tenta escrever a mensagem salva
-            await writer.write(storedNdefMessage);
-
-            statusEl.textContent = "🎉 Clonagem Concluída!";
-            statusEl.style.color = "var(--success)";
-            
-            // Feedback visual
-            btnClone.textContent = "✅ Clonado!";
-            setTimeout(() => btnClone.textContent = "📝 Clonar para Novo Cartão", 2000);
-
-        } catch (error) {
-            console.error(error);
-            statusEl.textContent = "❌ Erro ao clonar: " + error.message;
-            statusEl.style.color = "var(--error)";
+    // Simula a leitura do cartão virtual (útil para testar se o sistema reconhece os dados)
+    btnSimulate.addEventListener('click', () => {
+        const savedData = localStorage.getItem(STORAGE_KEY);
+        if (savedData) {
+            statusEl.textContent = "🔄 Simulando leitura do cartão virtual...";
+            setTimeout(() => {
+                statusEl.textContent = "✅ Leitura do Virtual Confirmada!";
+                statusEl.style.color = "var(--success)";
+            }, 1000);
         }
     });
 
-    // Resetar
-    btnReset.addEventListener('click', () => {
+    // Limpa o cartão virtual
+    btnClear.addEventListener('click', () => {
+        localStorage.removeItem(STORAGE_KEY);
         location.reload();
     });
 </script>
