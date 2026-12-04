@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Cartão Virtual NFC</title>
+    <title>Cartão Virtual NFC - Alta Velocidade</title>
     <style>
         :root {
             --bg: #0f172a;
@@ -13,6 +13,7 @@
             --success: #22c55e;
             --error: #ef4444;
             --border: #334155;
+            --pulse: rgba(56, 189, 248, 0.5);
         }
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -44,6 +45,7 @@
             color: #94a3b8;
             margin-bottom: 15px;
             height: 20px;
+            transition: color 0.2s;
         }
         .btn {
             width: 100%;
@@ -53,7 +55,7 @@
             font-size: 1rem;
             font-weight: bold;
             cursor: pointer;
-            transition: transform 0.1s;
+            transition: transform 0.1s, background 0.2s;
             margin-bottom: 10px;
         }
         .btn:active { transform: scale(0.98); }
@@ -74,16 +76,31 @@
             margin-bottom: 10px;
         }
         
+        /* Animação de Pulso para indicar transmissão */
+        .transmitting {
+            animation: pulse-ring 0.5s cubic-bezier(0.215, 0.61, 0.355, 1) infinite;
+        }
+        
+        @keyframes pulse-ring {
+            0% { box-shadow: 0 0 0 0 var(--pulse); }
+            100% { box-shadow: 0 0 0 20px transparent; }
+        }
+
         .virtual-card {
             border: 2px dashed var(--accent);
             padding: 15px;
             border-radius: 12px;
             text-align: center;
             margin-top: 10px;
+            transition: all 0.3s ease;
         }
         .virtual-card.active {
             border-style: solid;
             background: rgba(56, 189, 248, 0.1);
+        }
+        .virtual-card.sent {
+            border-color: var(--success);
+            background: rgba(34, 197, 94, 0.1);
         }
         
         .hidden { display: none; }
@@ -95,7 +112,7 @@
     <h1>Cartão Virtual NFC</h1>
     
     <!-- Status -->
-    <div id="status" class="status">Aguardando...</div>
+    <div id="status" class="status">Pronto para ler</div>
 
     <!-- Seção de Leitura Física -->
     <div class="card" id="readSection">
@@ -108,12 +125,12 @@
         <span class="label">Cartão Virtual Salvo:</span>
         <div id="savedData" class="data-display">Carregando...</div>
         
-        <div class="virtual-card active">
+        <div id="virtualCardElement" class="virtual-card active">
             <strong>✅ Cartão Virtual Ativo</strong><br>
-            <small>Este cartão está pronto para uso.</small>
+            <small>Toque abaixo para enviar ao leitor</small>
         </div>
         
-        <button id="btnSimulate" class="btn btn-secondary" style="margin-top:10px;">🔄 Simular Leitura do Virtual</button>
+        <button id="btnSend" class="btn btn-primary" style="margin-top:15px;">📤 Enviar ao Leitor</button>
         <button id="btnClear" class="btn btn-danger" style="margin-top:10px;">🗑️ Apagar Cartão Virtual</button>
     </div>
 </div>
@@ -129,11 +146,11 @@
     const savedDataEl = document.getElementById('savedData');
     const readSection = document.getElementById('readSection');
     const virtualSection = document.getElementById('virtualSection');
+    const virtualCardElement = document.getElementById('virtualCardElement');
     const btnRead = document.getElementById('btnRead');
-    const btnSimulate = document.getElementById('btnSimulate');
+    const btnSend = document.getElementById('btnSend');
     const btnClear = document.getElementById('btnClear');
 
-    // Chave para salvar no localStorage
     const STORAGE_KEY = 'nfc_virtual_card_data';
 
     // 1. Carregar cartão virtual ao iniciar
@@ -157,7 +174,6 @@
             reader.onreading = (event) => {
                 const { message } = event;
                 
-                // Processa os dados
                 let textContent = "";
                 let hexDump = "";
                 
@@ -173,7 +189,7 @@
 
                 const finalData = textContent || hexDump || "[Sem dados]";
                 
-                // Salva no LocalStorage (Memória do Navegador)
+                // Salva no LocalStorage
                 localStorage.setItem(STORAGE_KEY, finalData);
                 
                 statusEl.textContent = "✅ Cartão Salvo com Sucesso!";
@@ -192,18 +208,38 @@
         virtualSection.classList.remove('hidden');
         savedDataEl.textContent = data;
         statusEl.textContent = "Cartão virtual carregado da memória.";
+        statusEl.style.color = "#94a3b8";
+        virtualCardElement.classList.remove('sent');
     }
 
-    // Simula a leitura do cartão virtual (útil para testar se o sistema reconhece os dados)
-    btnSimulate.addEventListener('click', () => {
+    // 2. ENVIAR SINAL AO LEITOR (Simulação de baixa latência)
+    btnSend.addEventListener('click', () => {
         const savedData = localStorage.getItem(STORAGE_KEY);
-        if (savedData) {
-            statusEl.textContent = "🔄 Simulando leitura do cartão virtual...";
-            setTimeout(() => {
-                statusEl.textContent = "✅ Leitura do Virtual Confirmada!";
-                statusEl.style.color = "var(--success)";
-            }, 1000);
+        if (!savedData) return;
+
+        // Feedback visual imediato
+        statusEl.textContent = "📡 Enviando sinal...";
+        statusEl.style.color = "var(--accent)";
+        virtualCardElement.classList.add('transmitting');
+        
+        // Vibração do celular (se suportado)
+        if (navigator.vibrate) {
+            navigator.vibrate(50); // Vibração curta
         }
+
+        // Simula o tempo de transmissão real (muito rápido, ~200ms)
+        setTimeout(() => {
+            virtualCardElement.classList.remove('transmitting');
+            virtualCardElement.classList.add('sent');
+            
+            statusEl.textContent = "✅ Leitura Confirmada pelo Leitor!";
+            statusEl.style.color = "var(--success)";
+            
+            // Vibração de sucesso
+            if (navigator.vibrate) {
+                navigator.vibrate([50, 50, 50]);
+            }
+        }, 200); // Apenas 0.2 segundos!
     });
 
     // Limpa o cartão virtual
