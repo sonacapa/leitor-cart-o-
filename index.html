@@ -1,639 +1,222 @@
 <!DOCTYPE html>
 <html lang="pt-BR">
 <head>
-<meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<meta name="theme-color" content="#0b0f14">
-<meta name="color-scheme" content="dark">
-<title>Leitor e Tradutor NFC/RFID 13,56 MHz</title>
-<style>
-  :root{
-    --bg:#0b0f14; --card:#131a23; --card-2:#1a2330; --border:#243244;
-    --text:#e6edf3; --muted:#8b9bb0; --accent:#2dd4bf; --accent-ink:#04201c;
-    --ok:#22c55e; --err:#f87171; --warn:#fbbf24; --radius:16px;
-  }
-  *{box-sizing:border-box}
-  [hidden]{display:none!important}
-  html,body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Segoe UI",Roboto,Arial,sans-serif;-webkit-font-smoothing:antialiased;-webkit-tap-highlight-color:transparent}
-  body{min-height:100vh;padding:env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left)}
-  .wrap{max-width:640px;margin:0 auto;padding:16px}
-  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin-bottom:16px}
-  h1{font-size:1.25rem;margin:0;line-height:1.2}
-  .sub{color:var(--muted);font-size:.8rem;margin-top:4px}
-  .pill{display:inline-flex;align-items:center;font-size:.75rem;font-weight:500;padding:5px 10px;border-radius:999px;border:1px solid var(--border);background:var(--card);color:var(--muted);white-space:nowrap}
-  .pill.ok{color:var(--ok);border-color:#14532d}
-  .pill.err{color:var(--err);border-color:#7f1d1d}
-  .pill.live{color:var(--accent);border-color:#115e59}
-  .card{background:var(--card);border:1px solid var(--border);border-radius:var(--radius);padding:16px;margin-bottom:16px}
-  .card h2{font-size:1rem;margin:0 0 12px;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
-  .row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
-  .row-between{display:flex;justify-content:space-between;align-items:flex-start;gap:10px}
-  .btn{appearance:none;border:1px solid var(--border);background:var(--card-2);color:var(--text);font:inherit;font-weight:600;font-size:.95rem;min-height:46px;padding:0 16px;border-radius:12px;cursor:pointer;flex:1 1 auto;transition:transform .08s}
-  .btn:active{transform:scale(.98)}
-  .btn:disabled{opacity:.45;cursor:not-allowed}
-  .btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-  .btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
-  .btn.ghost{background:transparent}
-  .btn.danger{color:var(--err)}
-  .btn.small{min-height:36px;padding:0 12px;font-size:.8rem;flex:0 0 auto}
-  .scan-zone{position:relative;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:10px;min-height:180px;border:1px dashed var(--border);border-radius:14px;background:var(--card-2);text-align:center;padding:16px;overflow:hidden;transition:background .2s,border-color .2s}
-  .scan-zone.active{border-style:solid;border-color:var(--accent)}
-  .scan-zone.flash{background:#0f3b36}
-  .ring{position:absolute;top:50%;left:50%;width:120px;height:120px;margin:-60px 0 0 -60px;border:2px solid var(--accent);border-radius:50%;opacity:0;pointer-events:none}
-  .scan-zone.active .ring{animation:pulse 1.8s ease-out infinite}
-  @keyframes pulse{0%{transform:scale(.5);opacity:.8}100%{transform:scale(2.2);opacity:0}}
-  .ring-icon{color:var(--accent);position:relative;z-index:1}
-  .scan-msg{margin:0;color:var(--muted);font-size:.9rem;position:relative;z-index:1;max-width:360px}
-  .alert{margin-top:12px;padding:12px;border-radius:12px;font-size:.9rem;line-height:1.4;border:1px solid var(--border);background:var(--card-2)}
-  .alert.ok{border-color:#14532d;color:#86efac;background:#0f2a1c}
-  .alert.err{border-color:#7f1d1d;color:#fecaca;background:#2a1212}
-  .alert.warn{border-color:#78350f;color:#fde68a;background:#2a200c}
-  .trow{display:grid;grid-template-columns:1fr auto;gap:10px;align-items:center;padding:12px 0;border-bottom:1px solid var(--border)}
-  .trow:last-child{border-bottom:0;padding-bottom:0}
-  .tlabel{font-size:.72rem;text-transform:uppercase;letter-spacing:.06em;color:var(--muted)}
-  .tval{font-size:1.05rem;word-break:break-all;margin-top:3px}
-  .tsub{font-size:.75rem;color:var(--muted);margin-top:4px;word-break:break-all}
-  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
-  label.field{display:block;font-size:.8rem;color:var(--muted);margin-bottom:12px}
-  input{display:block;width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--border);color:var(--text);border-radius:10px;padding:12px;font:inherit;font-size:1rem}
-  input:focus{outline:2px solid var(--accent);outline-offset:1px}
-  .hist-item{padding:12px 0;border-bottom:1px solid var(--border)}
-  .hist-item:last-child{border-bottom:0}
-  .meta{font-size:.78rem;color:var(--muted);margin-top:2px}
-  .who{font-size:.95rem;margin-top:2px}
-  .empty{color:var(--muted);font-size:.9rem;margin:8px 0}
-  details summary{cursor:pointer;font-weight:600;font-size:1rem;display:flex;align-items:center;gap:8px;justify-content:space-between;list-style:none}
-  details summary::-webkit-details-marker{display:none}
-  .notes{margin:12px 0 0;padding-left:18px;color:var(--muted);font-size:.85rem;line-height:1.5}
-  .notes li{margin-bottom:6px}
-  .toast{position:fixed;left:50%;bottom:calc(16px + env(safe-area-inset-bottom));transform:translateX(-50%) translateY(20px);background:#1f2937;color:var(--text);padding:12px 16px;border-radius:12px;border:1px solid var(--border);opacity:0;transition:opacity .25s,transform .25s;pointer-events:none;max-width:90%;font-size:.9rem;text-align:center}
-  .toast.show{opacity:1;transform:translateX(-50%)}
-  @media (prefers-reduced-motion:reduce){
-    *,*::before,*::after{animation:none!important;transition:none!important}
-    .scan-zone.active .ring{opacity:.35}
-  }
-</style>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>NFC Clone Tool</title>
+    <style>
+        :root {
+            --bg: #0f172a;
+            --card: #1e293b;
+            --text: #f8fafc;
+            --accent: #38bdf8;
+            --success: #22c55e;
+            --error: #ef4444;
+            --border: #334155;
+        }
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+            background: var(--bg);
+            color: var(--text);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-height: 100vh;
+        }
+        .container {
+            width: 100%;
+            max-width: 400px;
+        }
+        h1 { text-align: center; color: var(--accent); margin-bottom: 20px; }
+        .card {
+            background: var(--card);
+            border: 1px solid var(--border);
+            border-radius: 16px;
+            padding: 20px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+        }
+        .status {
+            text-align: center;
+            font-size: 0.9rem;
+            color: #94a3b8;
+            margin-bottom: 15px;
+            height: 20px;
+        }
+        .btn {
+            width: 100%;
+            padding: 15px;
+            border: none;
+            border-radius: 12px;
+            font-size: 1rem;
+            font-weight: bold;
+            cursor: pointer;
+            transition: transform 0.1s;
+            margin-bottom: 10px;
+        }
+        .btn:active { transform: scale(0.98); }
+        .btn-primary { background: var(--accent); color: #0f172a; }
+        .btn-secondary { background: var(--border); color: var(--text); }
+        .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        
+        .data-display {
+            background: #0f172a;
+            border: 1px solid var(--border);
+            border-radius: 8px;
+            padding: 10px;
+            font-family: monospace;
+            font-size: 0.85rem;
+            word-break: break-all;
+            min-height: 60px;
+            color: var(--success);
+        }
+        .label { font-size: 0.8rem; color: #94a3b8; margin-bottom: 5px; display: block; }
+        .hidden { display: none; }
+        
+        /* Animação de pulso para indicar leitura */
+        @keyframes pulse {
+            0% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0.4); }
+            70% { box-shadow: 0 0 0 10px rgba(56, 189, 248, 0); }
+            100% { box-shadow: 0 0 0 0 rgba(56, 189, 248, 0); }
+        }
+        .scanning { animation: pulse 1.5s infinite; border-color: var(--accent); }
+    </style>
 </head>
 <body>
-<div class="wrap">
 
-  <header>
-    <div>
-      <h1>Leitor NFC/RFID 13,56 MHz</h1>
-      <div class="sub">Tradutor de UID para catracas e controles de acesso</div>
-    </div>
-    <span class="pill" id="pillStatus">Verificando…</span>
-  </header>
+<div class="container">
+    <h1>NFC Clone Tool</h1>
+    
+    <!-- Status -->
+    <div id="status" class="status">Toque em "Ler Cartão" para começar</div>
 
-  <section class="card" aria-labelledby="tScan">
-    <h2 id="tScan">Leitura em tempo real</h2>
-    <div class="scan-zone" id="scanZone">
-      <div class="ring"></div>
-      <div class="ring-icon" aria-hidden="true">
-        <svg viewBox="0 0 24 24" width="40" height="40" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
-          <path d="M8.5 9a4.5 4.5 0 0 1 0 6M5.5 6.5a8 8 0 0 1 0 11M15.5 9a4.5 4.5 0 0 0 0 6M18.5 6.5a8 8 0 0 0 0 11"/>
-          <circle cx="12" cy="12" r="1.5" fill="currentColor"/>
-        </svg>
-      </div>
-      <p class="scan-msg" id="scanMsg">Toque em "Iniciar leitura" e encoste o crachá na parte de trás do celular.</p>
-    </div>
-    <div class="row">
-      <button class="btn primary" id="btnStart">Iniciar leitura</button>
-      <button class="btn ghost" id="btnStop" disabled>Parar</button>
-    </div>
-    <div class="alert" id="alert" role="alert" hidden></div>
-  </section>
-
-  <section class="card" id="resultCard" hidden aria-labelledby="tResult">
-    <h2 id="tResult">Última leitura <span class="pill" id="resultBadge">—</span></h2>
-
-    <div class="trow">
-      <div>
-        <div class="tlabel">UID hexadecimal (dois-pontos)</div>
-        <div class="tval mono" id="vColon">—</div>
-      </div>
-      <button class="btn small" data-copy="vColon">Copiar</button>
+    <!-- Leitura -->
+    <div class="card" id="readSection">
+        <span class="label">Cartão Original Lido:</span>
+        <div id="originalData" class="data-display">Aguardando...</div>
+        <br>
+        <button id="btnRead" class="btn btn-primary">📡 Ler Cartão Original</button>
     </div>
 
-    <div class="trow">
-      <div>
-        <div class="tlabel">UID hexadecimal limpo</div>
-        <div class="tval mono" id="vClean">—</div>
-      </div>
-      <button class="btn small" data-copy="vClean">Copiar</button>
+    <!-- Clonagem -->
+    <div class="card hidden" id="writeSection">
+        <span class="label">Dados para Clonar:</span>
+        <div id="clonePreview" class="data-display" style="color: var(--accent);"></div>
+        <br>
+        <button id="btnClone" class="btn btn-secondary">📝 Clonar para Novo Cartão</button>
+        <button id="btnReset" class="btn btn-secondary" style="background: transparent; border: 1px solid var(--border);">Limpar Tudo</button>
     </div>
-
-    <div class="trow">
-      <div>
-        <div class="tlabel">Decimal padrão (Big-Endian)</div>
-        <div class="tval mono" id="vBe">—</div>
-      </div>
-      <button class="btn small" data-copy="vBe">Copiar</button>
-    </div>
-
-    <div class="trow">
-      <div>
-        <div class="tlabel">Decimal invertido (Little-Endian · USB/catracas)</div>
-        <div class="tval mono" id="vLe">—</div>
-      </div>
-      <button class="btn small" data-copy="vLe">Copiar</button>
-    </div>
-
-    <div class="trow">
-      <div>
-        <div class="tlabel">Wiegand 26 bits (FC + Cartão)</div>
-        <div class="tval mono" id="vWg">—</div>
-        <div class="tsub mono" id="vWgBin"></div>
-      </div>
-      <button class="btn small" id="btnCopyWg" data-copy="vWg">Copiar</button>
-    </div>
-  </section>
-
-  <section class="card" aria-labelledby="tLink">
-    <h2 id="tLink">Vincular ao crachá <span class="pill" id="linkStatus">Leia um crachá</span></h2>
-    <form id="formVinculo" autocomplete="off">
-      <label class="field">Nome
-        <input id="inNome" maxlength="80" placeholder="Ex.: Maria Souza">
-      </label>
-      <label class="field">Matrícula
-        <input id="inMatricula" maxlength="30" placeholder="Ex.: 00123">
-      </label>
-      <label class="field">Setor
-        <input id="inSetor" maxlength="60" placeholder="Ex.: Manutenção">
-      </label>
-      <div class="row">
-        <button class="btn primary" type="submit">Salvar vínculo</button>
-        <button class="btn ghost danger" type="button" id="btnUnlink">Remover vínculo</button>
-      </div>
-    </form>
-  </section>
-
-  <section class="card" aria-labelledby="tHist">
-    <h2 id="tHist">Histórico <span class="pill" id="histCount">0 registros</span></h2>
-    <div class="row" style="margin-top:0">
-      <button class="btn" id="btnCsv">Exportar CSV</button>
-      <button class="btn danger" id="btnClear">Limpar histórico</button>
-    </div>
-    <div id="histList" style="margin-top:12px"></div>
-  </section>
-
-  <section class="card">
-    <details>
-      <summary>Vínculos salvos <span class="pill" id="linkCount">0</span></summary>
-      <div id="linkList" style="margin-top:12px"></div>
-    </details>
-  </section>
-
-  <section class="card">
-    <details>
-      <summary>Requisitos e observações</summary>
-      <ul class="notes">
-        <li>Use o Google Chrome para Android, versão 89 ou superior. iPhone e iPad não suportam Web NFC.</li>
-        <li>A página precisa estar em HTTPS (ou localhost), e o NFC precisa estar ligado no Android.</li>
-        <li>Funciona com cartões e tags ISO/IEC 14443 A/B de 13,56 MHz, como Mifare e NTAG. Alguns cartões não entregam o UID à API.</li>
-        <li>Wiegand 26 (H10301): para UIDs de 4 bytes, usa os 24 bits menos significativos do Decimal Little-Endian. Confirme essa convenção com o fabricante da sua catraca.</li>
-        <li>Os dados ficam apenas neste navegador (localStorage). Limpar os dados do site no Chrome apaga tudo.</li>
-      </ul>
-    </details>
-  </section>
-
 </div>
 
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-
 <script>
-(() => {
-  'use strict';
-
-  const KEY_HIST = 'nfc_historico_v1';
-  const KEY_LINKS = 'nfc_vinculos_v1';
-  const MAX_HIST = 2000;
-  const $ = id => document.getElementById(id);
-
-  const load = (k, fb) => {
-    try { const v = JSON.parse(localStorage.getItem(k)); return v ?? fb; } catch { return fb; }
-  };
-  const save = (k, v) => {
-    try { localStorage.setItem(k, JSON.stringify(v)); return true; }
-    catch { toast('Não foi possível gravar no armazenamento local.'); return false; }
-  };
-
-  let history = load(KEY_HIST, []);
-  let links = load(KEY_LINKS, {});
-  let lastRead = history[0] || null;
-  let ctrl = null;
-  let audioCtx = null;
-  let lastUid = '', lastUidAt = 0;
-  let clearArmed = false, clearTimer = 0, toastTimer = 0;
-
-  // ---------- utilidades de interface ----------
-  function el(tag, cls, text) {
-    const n = document.createElement(tag);
-    if (cls) n.className = cls;
-    if (text != null) n.textContent = text;
-    return n;
-  }
-
-  function toast(msg) {
-    const t = $('toast');
-    t.textContent = msg;
-    t.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => t.classList.remove('show'), 2200);
-  }
-
-  function showAlert(msg, type = 'err') {
-    const a = $('alert');
-    a.textContent = msg;
-    a.className = 'alert ' + type;
-    a.hidden = false;
-  }
-
-  function hideAlert() { $('alert').hidden = true; }
-
-  async function copyText(text) {
-    if (!text) return;
-    try { await navigator.clipboard.writeText(text); toast('Copiado: ' + text); return; } catch {}
-    const ta = document.createElement('textarea');
-    ta.value = text;
-    ta.setAttribute('readonly', '');
-    ta.style.position = 'fixed';
-    ta.style.opacity = '0';
-    document.body.appendChild(ta);
-    ta.select();
-    let ok = false;
-    try { ok = document.execCommand('copy'); } catch {}
-    ta.remove();
-    toast(ok ? 'Copiado: ' + text : 'Não foi possível copiar. Selecione o texto e copie manualmente.');
-  }
-
-  function beepAndBuzz() {
-    if (navigator.vibrate) navigator.vibrate(100);
-    try {
-      if (!audioCtx) return;
-      const now = audioCtx.currentTime;
-      const o = audioCtx.createOscillator();
-      const g = audioCtx.createGain();
-      o.type = 'sine';
-      o.frequency.value = 2600;
-      g.gain.setValueAtTime(0.25, now);
-      g.gain.exponentialRampToValueAtTime(0.001, now + 0.15);
-      o.connect(g).connect(audioCtx.destination);
-      o.start(now);
-      o.stop(now + 0.16);
-    } catch {}
-  }
-
-  function ensureAudio() {
-    try {
-      const AC = window.AudioContext || window.webkitAudioContext;
-      if (AC && !audioCtx) audioCtx = new AC();
-      if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
-    } catch {}
-  }
-
-  function flashZone() {
-    const z = $('scanZone');
-    z.classList.add('flash');
-    setTimeout(() => z.classList.remove('flash'), 400);
-  }
-
-  // ---------- conversão do UID ----------
-  // Wiegand 26 (H10301): [paridade par][FC 8 bits][Cartão 16 bits][paridade ímpar]
-  function wiegand26(v24) {
-    const fc = (v24 >>> 16) & 0xFF;
-    const cn = v24 & 0xFFFF;
-    const data = fc.toString(2).padStart(8, '0') + cn.toString(2).padStart(16, '0');
-    const ones = s => (s.match(/1/g) || []).length;
-    const pEven = ones(data.slice(0, 12)) % 2;
-    const pOdd = ones(data.slice(12)) % 2 === 0 ? 1 : 0;
-    return { fc, cn, bin: pEven + data + pOdd };
-  }
-
-  function translate(colon) {
-    const bytes = colon.split(':');
-    const clean = bytes.join('');
-    const leHex = bytes.slice().reverse().join('');
-    const be = BigInt('0x' + clean).toString(10);
-    const le = BigInt('0x' + leHex).toString(10);
-    let wg = null;
-    if (bytes.length === 4) {
-      wg = wiegand26(Number(BigInt('0x' + leHex) & 0xFFFFFFn));
-    }
-    return { colon, clean, be, le, nBytes: bytes.length, wg };
-  }
-
-  // ---------- suporte e leitura NFC ----------
-  function checkSupport() {
-    if (!window.isSecureContext) {
-      return 'Esta página não está em conexão segura. Abra por HTTPS (ou localhost): o Web NFC exige contexto seguro.';
-    }
+    // Verifica suporte a NFC
     if (!('NDEFReader' in window)) {
-      return 'Este navegador não suporta Web NFC. Use o Google Chrome para Android (versão 89 ou superior).';
+        document.getElementById('status').textContent = "⚠️ NFC não suportado neste navegador. Use Chrome no Android.";
+        document.getElementById('btnRead').disabled = true;
     }
-    return null;
-  }
 
-  function errorMessage(err) {
-    switch (err && err.name) {
-      case 'NotAllowedError': return 'Permissão de NFC negada. Autorize o NFC para este site nas configurações do Chrome e tente de novo.';
-      case 'NotSupportedError': return 'Este aparelho não oferece suporte à leitura NFC pela web.';
-      case 'NotReadableError': return 'NFC indisponível. Verifique se o NFC está ligado no Android e tente novamente.';
-      case 'SecurityError': return 'Bloqueado por segurança. Acesse a página por HTTPS.';
-      default: return 'Erro ao iniciar a leitura NFC' + (err && err.message ? ': ' + err.message : '.');
-    }
-  }
+    const statusEl = document.getElementById('status');
+    const originalDataEl = document.getElementById('originalData');
+    const clonePreviewEl = document.getElementById('clonePreview');
+    const readSection = document.getElementById('readSection');
+    const writeSection = document.getElementById('writeSection');
+    const btnRead = document.getElementById('btnRead');
+    const btnClone = document.getElementById('btnClone');
+    const btnReset = document.getElementById('btnReset');
 
-  function setScanning(on) {
-    $('scanZone').classList.toggle('active', on);
-    $('btnStart').disabled = on;
-    $('btnStop').disabled = !on;
-    const p = $('pillStatus');
-    p.textContent = on ? 'Lendo…' : 'Parado';
-    p.className = 'pill' + (on ? ' live' : '');
-    $('scanMsg').textContent = on
-      ? 'Aproxime o crachá da parte de trás do celular…'
-      : 'Toque em "Iniciar leitura" e encoste o crachá na parte de trás do celular.';
-  }
+    let storedNdefMessage = null; // Guarda os dados lidos para clonar
 
-  async function startScan() {
-    const problem = checkSupport();
-    if (problem) { showAlert(problem, 'err'); return; }
-    hideAlert();
-    ensureAudio();
-    ctrl = new AbortController();
-    const reader = new NDEFReader();
-    reader.onreading = onReading;
-    reader.onreadingerror = () => showAlert(
-      'Não foi possível ler esta tag. Aproxime de novo e mantenha o cartão parado. Ele pode não ser compatível com NDEF.', 'warn');
-    try {
-      await reader.scan({ signal: ctrl.signal });
-      setScanning(true);
-    } catch (err) {
-      ctrl = null;
-      setScanning(false);
-      showAlert(errorMessage(err), 'err');
-    }
-  }
+    // Função para ler
+    btnRead.addEventListener('click', async () => {
+        try {
+            const reader = new NDEFReader();
+            statusEl.textContent = "👂 Escutando... Toque o cartão";
+            statusEl.style.color = "var(--accent)";
+            
+            await reader.scan();
+            
+            // O evento 'reading' é disparado quando um tag é detectado
+            reader.onreading = (event) => {
+                const { message } = event;
+                
+                // Processa os dados
+                let textContent = "";
+                let hexDump = "";
+                
+                message.records.forEach(record => {
+                    if (record.recordType === "text") {
+                        const decoder = new TextDecoder();
+                        // Pula os bytes de idioma (geralmente 2 bytes)
+                        textContent = decoder.decode(record.data).trim();
+                    } else if (record.recordType === "empty") {
+                        textContent = "[Cartão Vazio]";
+                    } else {
+                        // Tenta converter para Hex se não for texto
+                        const bytes = new Uint8Array(record.data);
+                        hexDump += Array.from(bytes).map(b => b.toString(16).padStart(2, '0')).join(' ') + " ";
+                    }
+                });
 
-  function stopScan() {
-    if (ctrl) ctrl.abort();
-    ctrl = null;
-    setScanning(false);
-  }
+                // Exibe os dados
+                const displayText = textContent || hexDump || "[Sem dados legíveis]";
+                originalDataEl.textContent = displayText;
+                clonePreviewEl.textContent = displayText;
+                
+                // Salva para clonar depois
+                storedNdefMessage = message;
 
-  function onReading(ev) {
-    const uid = String(ev.serialNumber || '').toUpperCase();
-    const now = Date.now();
-    if (uid && uid === lastUid && now - lastUidAt < 2000) return; // ignora releituras contínuas do mesmo cartão
-    if (!/^([0-9A-F]{2}:)*[0-9A-F]{2}$/.test(uid)) {
-      showAlert('O leitor devolveu um UID vazio ou em formato inválido.', 'warn');
-      return;
-    }
-    lastUid = uid;
-    lastUidAt = now;
+                // UI Update
+                statusEl.textContent = "✅ Cartão Lido com Sucesso!";
+                statusEl.style.color = "var(--success)";
+                readSection.classList.add('scanning'); // Efeito visual
+                
+                // Mostra a seção de clonagem
+                setTimeout(() => {
+                    readSection.classList.remove('scanning');
+                    writeSection.classList.remove('hidden');
+                }, 500);
+            };
 
-    beepAndBuzz();
-    flashZone();
-
-    const t = translate(uid);
-    const link = links[t.colon] || null;
-    const d = new Date();
-    lastRead = {
-      id: now.toString(36) + Math.random().toString(36).slice(2, 7),
-      ts: d.toISOString(),
-      data: d.toLocaleDateString('pt-BR'),
-      hora: d.toLocaleTimeString('pt-BR'),
-      colon: t.colon,
-      clean: t.clean,
-      be: t.be,
-      le: t.le,
-      nBytes: t.nBytes,
-      wgFc: t.wg ? t.wg.fc : null,
-      wgCn: t.wg ? t.wg.cn : null,
-      wgBin: t.wg ? t.wg.bin : '',
-      nome: link ? link.nome : '',
-      matricula: link ? link.matricula : '',
-      setor: link ? link.setor : ''
-    };
-    history.unshift(lastRead);
-    if (history.length > MAX_HIST) history.length = MAX_HIST;
-    save(KEY_HIST, history);
-
-    renderResult(lastRead);
-    refreshLinkUI(true);
-    renderHist();
-    showAlert('Crachá lido: ' + t.colon + (link ? ' · ' + (link.nome || link.matricula || link.setor) : ' · sem vínculo'), 'ok');
-  }
-
-  // ---------- painéis ----------
-  function renderResult(r) {
-    $('resultCard').hidden = false;
-    $('resultBadge').textContent = r.nBytes + ' bytes · ' + r.data + ' ' + r.hora;
-    $('vColon').textContent = r.colon;
-    $('vClean').textContent = r.clean;
-    $('vBe').textContent = r.be;
-    $('vLe').textContent = r.le;
-    const hasWg = r.wgFc !== null && r.wgFc !== undefined;
-    $('vWg').textContent = hasWg ? `FC ${r.wgFc} · Cartão ${r.wgCn}` : 'Não aplicável';
-    $('vWgBin').textContent = hasWg ? r.wgBin : `Wiegand 26 usa UID de 4 bytes (este tem ${r.nBytes}).`;
-    $('btnCopyWg').disabled = !hasWg;
-  }
-
-  function refreshLinkUI(resetForm) {
-    const r = lastRead;
-    const link = r ? links[r.colon] : null;
-    const pill = $('linkStatus');
-    pill.textContent = !r ? 'Leia um crachá' : link ? 'Vinculado' : 'Sem vínculo';
-    pill.className = 'pill' + (link ? ' ok' : '');
-    if (resetForm) {
-      $('inNome').value = link ? link.nome || '' : '';
-      $('inMatricula').value = link ? link.matricula || '' : '';
-      $('inSetor').value = link ? link.setor || '' : '';
-    }
-  }
-
-  function renderHist() {
-    $('histCount').textContent = history.length + (history.length === 1 ? ' registro' : ' registros');
-    const list = $('histList');
-    list.textContent = '';
-    if (!history.length) { list.append(el('p', 'empty', 'Nenhuma leitura ainda.')); return; }
-    history.slice(0, 200).forEach(r => {
-      const item = el('div', 'hist-item');
-      item.append(el('div', 'meta', `${r.data} · ${r.hora}`));
-      item.append(el('div', 'mono', r.colon));
-      const who = [r.nome, r.matricula ? 'Mat. ' + r.matricula : '', r.setor].filter(Boolean).join(' · ');
-      item.append(el('div', 'who', who || 'Sem vínculo'));
-      item.append(el('div', 'meta mono', `BE ${r.be}  ·  LE ${r.le}`));
-      list.append(item);
+        } catch (error) {
+            console.error(error);
+            statusEl.textContent = "❌ Erro ao ler: " + error.message;
+            statusEl.style.color = "var(--error)";
+        }
     });
-    if (history.length > 200) {
-      list.append(el('p', 'empty', `Mostrando 200 de ${history.length}. Exporte o CSV para ver tudo.`));
-    }
-  }
 
-  function renderLinks() {
-    const keys = Object.keys(links).sort((a, b) => (links[a].nome || '').localeCompare(links[b].nome || ''));
-    $('linkCount').textContent = keys.length;
-    const box = $('linkList');
-    box.textContent = '';
-    if (!keys.length) { box.append(el('p', 'empty', 'Nenhum vínculo salvo.')); return; }
-    keys.forEach(k => {
-      const v = links[k];
-      const item = el('div', 'hist-item');
-      const top = el('div', 'row-between');
-      const info = el('div');
-      info.append(
-        el('div', 'who', v.nome || '(sem nome)'),
-        el('div', 'meta mono', k),
-        el('div', 'meta', [v.matricula ? 'Mat. ' + v.matricula : '', v.setor].filter(Boolean).join(' · '))
-      );
-      const del = el('button', 'btn small danger', 'Remover');
-      del.type = 'button';
-      del.addEventListener('click', () => removeLink(k));
-      top.append(info, del);
-      item.append(top);
-      box.append(item);
+    // Função para clonar (escrever)
+    btnClone.addEventListener('click', async () => {
+        if (!storedNdefMessage) return;
+
+        try {
+            const writer = new NDEFWriter();
+            statusEl.textContent = "✍️ Escrevendo... Toque o novo cartão";
+            statusEl.style.color = "var(--accent)";
+
+            // Tenta escrever a mensagem salva
+            await writer.write(storedNdefMessage);
+
+            statusEl.textContent = "🎉 Clonagem Concluída!";
+            statusEl.style.color = "var(--success)";
+            
+            // Feedback visual
+            btnClone.textContent = "✅ Clonado!";
+            setTimeout(() => btnClone.textContent = "📝 Clonar para Novo Cartão", 2000);
+
+        } catch (error) {
+            console.error(error);
+            statusEl.textContent = "❌ Erro ao clonar: " + error.message;
+            statusEl.style.color = "var(--error)";
+        }
     });
-  }
 
-  // ---------- vínculos ----------
-  function setHistoryLink(colon, v) {
-    history.forEach(r => {
-      if (r.colon === colon) {
-        r.nome = v ? v.nome : '';
-        r.matricula = v ? v.matricula : '';
-        r.setor = v ? v.setor : '';
-      }
+    // Resetar
+    btnReset.addEventListener('click', () => {
+        location.reload();
     });
-  }
-
-  function persist() {
-    save(KEY_LINKS, links);
-    save(KEY_HIST, history);
-  }
-
-  function removeLink(k) {
-    if (!links[k]) { toast('Este crachá não tem vínculo.'); return; }
-    delete links[k];
-    setHistoryLink(k, null);
-    persist();
-    refreshLinkUI(!!(lastRead && lastRead.colon === k));
-    renderHist();
-    renderLinks();
-    toast('Vínculo removido.');
-  }
-
-  $('formVinculo').addEventListener('submit', e => {
-    e.preventDefault();
-    if (!lastRead) { toast('Leia um crachá antes de salvar o vínculo.'); return; }
-    const v = {
-      nome: $('inNome').value.trim(),
-      matricula: $('inMatricula').value.trim(),
-      setor: $('inSetor').value.trim(),
-      atualizado: new Date().toISOString()
-    };
-    if (!v.nome && !v.matricula && !v.setor) { toast('Preencha ao menos um campo.'); return; }
-    links[lastRead.colon] = v;
-    setHistoryLink(lastRead.colon, v);
-    persist();
-    refreshLinkUI(false);
-    renderHist();
-    renderLinks();
-    toast('Vínculo salvo para ' + lastRead.colon + '.');
-  });
-
-  $('btnUnlink').addEventListener('click', () => {
-    if (lastRead) removeLink(lastRead.colon);
-    else toast('Nenhum crachá lido.');
-  });
-
-  // ---------- exportação e limpeza ----------
-  function exportCsv() {
-    if (!history.length) { toast('O histórico está vazio.'); return; }
-    const cols = ['Data', 'Hora', 'UID Hex', 'UID Limpo', 'Decimal Big-Endian', 'Decimal Little-Endian',
-                  'Bytes UID', 'Wiegand26 FC', 'Wiegand26 Cartao', 'Wiegand26 Binario', 'Nome', 'Matricula', 'Setor'];
-    const rows = history.map(r => [
-      r.data, r.hora, r.colon, r.clean, r.be, r.le, r.nBytes,
-      r.wgFc ?? '', r.wgCn ?? '', r.wgBin, r.nome, r.matricula, r.setor
-    ]);
-    const esc = v => {
-      const s = String(v ?? '');
-      return /[;"\r\n]/.test(s) ? '"' + s.replace(/"/g, '""') + '"' : s;
-    };
-    const csv = '﻿' + [cols, ...rows].map(r => r.map(esc).join(';')).join('\r\n');
-    const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const stamp = new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-');
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `leituras-nfc-${stamp}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 2000);
-    toast('CSV gerado com ' + history.length + ' registros.');
-  }
-
-  function disarmClear() {
-    clearArmed = false;
-    clearTimeout(clearTimer);
-    $('btnClear').textContent = 'Limpar histórico';
-  }
-
-  function clearHistory() {
-    if (!history.length) { toast('O histórico já está vazio.'); return; }
-    if (!clearArmed) {
-      clearArmed = true;
-      $('btnClear').textContent = 'Toque de novo para apagar';
-      clearTimer = setTimeout(disarmClear, 3000);
-      return;
-    }
-    history = [];
-    lastRead = null;
-    save(KEY_HIST, history);
-    disarmClear();
-    $('resultCard').hidden = true;
-    refreshLinkUI(true);
-    renderHist();
-    toast('Histórico apagado. Os vínculos foram mantidos.');
-  }
-
-  // ---------- eventos ----------
-  $('btnStart').addEventListener('click', startScan);
-  $('btnStop').addEventListener('click', stopScan);
-  $('btnCsv').addEventListener('click', exportCsv);
-  $('btnClear').addEventListener('click', clearHistory);
-  document.querySelectorAll('[data-copy]').forEach(b => {
-    b.addEventListener('click', () => copyText($(b.dataset.copy).textContent.trim()));
-  });
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden && ctrl) {
-      stopScan();
-      showAlert('Leitura pausada porque a página saiu da tela.', 'warn');
-    }
-  });
-
-  // ---------- inicialização ----------
-  function init() {
-    const problem = checkSupport();
-    if (problem) {
-      $('btnStart').disabled = true;
-      $('pillStatus').textContent = 'Indisponível';
-      $('pillStatus').className = 'pill err';
-      showAlert(problem, 'err');
-    } else {
-      $('pillStatus').textContent = 'Pronto';
-      $('pillStatus').className = 'pill ok';
-    }
-    if (lastRead) renderResult(lastRead);
-    refreshLinkUI(true);
-    renderHist();
-    renderLinks();
-  }
-
-  init();
-})();
 </script>
+
 </body>
 </html>
